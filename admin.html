@@ -242,6 +242,7 @@
   <symbol id="i-chart" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
 </svg>
 
 <!-- ===== LOGIN SCREEN ===== -->
@@ -375,6 +376,24 @@
       <div class="settings-title"><svg class="icon"><use href="#i-download"/></svg>Nhạc nền (URL mp3)</div>
       <div class="form-group"><input type="text" id="cfgMusicUrl" placeholder="https://...mp3"></div>
       <div class="form-group"><label>Tên bài hát</label><input type="text" id="cfgMusicName" placeholder="Để Dành Cho Em"></div>
+    </div>
+
+    <!-- NEW: DISCORD NOTIFICATION -->
+    <div class="settings-section">
+      <div class="settings-title"><svg class="icon"><use href="#i-bell"/></svg>Thông báo Discord khi có app mới</div>
+      <div class="form-group">
+        <label>Discord Webhook URL</label>
+        <input type="text" id="cfgDiscordWebhook" placeholder="https://discord.com/api/webhooks/...">
+        <small>Channel Settings → Integrations → Webhooks → Copy URL. Không share URL này!</small>
+      </div>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
+        <button class="btn btn-ghost btn-sm" id="testDiscordBtn">
+          <svg class="icon"><use href="#i-check"/></svg>Test Discord
+        </button>
+      </div>
+      <small style="display:block;margin-top:.5rem;color:#9ca3af;font-size:.7rem">
+        Khi staff/admin thêm app mới → bot gửi thông báo vào channel Discord.
+      </small>
     </div>
 
     <button class="btn btn-primary" id="saveSettingsBtn" style="width:100%;justify-content:center;padding:.85rem"><svg class="icon"><use href="#i-save"/></svg>Lưu cài đặt bio</button>
@@ -730,7 +749,7 @@ $('#togglePass').addEventListener('click', ()=>{
 });
 
 // ===== CHANGE PASSWORD (GỘP 1 HANDLER DUY NHẤT) =====
-let cpTargetUser = null; // null = đổi pass chính mình; có giá trị = đổi pass staff (Founder)
+let cpTargetUser = null;
 
 (function initChangePass(){
   const modal = document.getElementById('changePassModal');
@@ -754,7 +773,6 @@ let cpTargetUser = null; // null = đổi pass chính mình; có giá trị = đ
   cancelBtn.addEventListener('click', close);
   modal.addEventListener('click', e=>{ if(e.target === modal) close(); });
 
-  // 1 handler duy nhất
   confirmBtn.addEventListener('click', async ()=>{
     const err = $('#changePassError');
     const showErr = msg => { err.querySelector('span').textContent = msg; err.classList.add('show'); };
@@ -782,7 +800,6 @@ let cpTargetUser = null; // null = đổi pass chính mình; có giá trị = đ
   });
 })();
 
-// Mở modal đổi pass cho Staff (Founder)
 window.openStaffPassChange = function(name){
   if(!CURRENT_USER || CURRENT_USER.role !== 'admin') return toast('Chỉ Founder mới có quyền', true);
   cpTargetUser = name;
@@ -793,6 +810,76 @@ window.openStaffPassChange = function(name){
   $('#changePassError').classList.remove('show');
   $('#changePassModal').classList.add('active');
 };
+
+// ===== DISCORD NOTIFICATION =====
+async function sendDiscord(webhookUrl, textOrEmbed){
+  if(!webhookUrl) return {ok:false, error:'Thiếu webhook URL'};
+  if(!webhookUrl.startsWith('https://discord.com/api/webhooks/') && !webhookUrl.startsWith('https://discordapp.com/api/webhooks/')){
+    return {ok:false, error:'URL không đúng format Discord webhook'};
+  }
+  try {
+    const body = typeof textOrEmbed === 'string'
+      ? { content: textOrEmbed, username: 'Kho App Bot', avatar_url: 'https://cdn.upanhlaylink.com/i/ZxM7M0wt.png' }
+      : { username: 'Kho App Bot', avatar_url: 'https://cdn.upanhlaylink.com/i/ZxM7M0wt.png', embeds: [textOrEmbed] };
+    const r = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+    if(!r.ok){
+      const errText = await r.text().catch(()=>'');
+      return {ok:false, error: `Discord HTTP ${r.status} ${errText.slice(0,120)}`};
+    }
+    return {ok:true};
+  } catch(e){
+    return {ok:false, error: e.message};
+  }
+}
+
+async function notifyNewApp(app){
+  try {
+    const snap = await configRef.once('value');
+    const c = snap.val() || {};
+    const webhook = c.discordWebhook;
+    if(!webhook) return;
+
+    const appUrl = `${location.origin}/${app.slug}`;
+
+    const embed = {
+      title: '🆕 App mới được thêm!',
+      color: 0x3b82f6,
+      description: `**${app.name}** vừa được thêm vào kho app`,
+      fields: [
+        { name: '📦 Loại', value: (app.type||'ipa').toUpperCase(), inline: true },
+        { name: '🔢 Phiên bản', value: app.version || '1.0', inline: true },
+        { name: '💾 Dung lượng', value: app.size || '?', inline: true },
+        { name: '👤 Người thêm', value: `${CURRENT_USER.username} (${ROLE_LABEL[CURRENT_USER.role]})`, inline: true },
+        { name: '🔗 Link', value: `[Xem trên web](${appUrl})`, inline: true }
+      ],
+      timestamp: new Date().toISOString(),
+      footer: { text: 'Admin Kho App' }
+    };
+    if(app.icon && !app.icon.startsWith('#') && (app.icon.startsWith('http') || app.icon.startsWith('data:'))){
+      embed.thumbnail = { url: app.icon };
+    }
+
+    const r = await sendDiscord(webhook, embed);
+    if(!r.ok) console.warn('Discord notify failed:', r.error);
+    else console.log('Discord notified OK');
+  } catch(e){
+    console.warn('Notify error:', e);
+  }
+}
+
+// Test Discord button
+$('#testDiscordBtn')?.addEventListener('click', async ()=>{
+  const url = $('#cfgDiscordWebhook').value.trim();
+  if(!url) return toast('Nhập webhook URL trước', true);
+  toast('Đang gửi...');
+  const r = await sendDiscord(url, '✅ **Test thông báo từ Admin Kho App**\nNếu bạn thấy tin này, cấu hình đúng rồi!');
+  if(r.ok) toast('✅ Discord OK!');
+  else toast('❌ Lỗi: ' + r.error, true);
+});
 
 // ===== RENDER STAFF =====
 let staffUnsub = null;
@@ -845,7 +932,6 @@ function renderStaff(){
   staffUnsub = () => usersRef.off('value', handler);
 }
 
-// Event delegation cho staff list — tránh lỗi escape quote
 $('#staffList').addEventListener('click', e=>{
   const btn = e.target.closest('[data-action]');
   if(!btn) return;
@@ -1026,7 +1112,6 @@ function renderApps(){
   `).join('');
 }
 
-// Event delegation cho app list — tránh lỗi escape quote
 $('#appList').addEventListener('click', e=>{
   const btn = e.target.closest('[data-action]');
   if(!btn) return;
@@ -1046,7 +1131,6 @@ window.delApp = async function(slug){
 
 // ===== PREVIEW APP =====
 window.previewApp = function(slug){
-  // Preview tĩnh bằng cách build HTML từ data app (không phụ thuộc server routing)
   const app = APPS.find(a=>a.slug === slug);
   if(!app) return toast('Không tìm thấy app', true);
   const html = buildPreviewHTML(app);
@@ -1067,7 +1151,7 @@ $('#previewModal').addEventListener('click', e=>{
   }
 });
 
-// ===== ICON UPLOAD (delegation, không gắn trùng) =====
+// ===== ICON UPLOAD (delegation) =====
 document.addEventListener('change', e=>{
   if(e.target && e.target.id === 'fIconFile'){
     const file = e.target.files[0];
@@ -1099,7 +1183,6 @@ function updateIconPreview(){
       <input type="file" id="fIconFile" accept="image/*">
     </label>
   `;
-  // KHÔNG gắn listener ở đây — đã dùng delegation ở document
 }
 
 // ===== EDIT APP MODAL =====
@@ -1187,7 +1270,6 @@ $('#fName').addEventListener('input', ()=>{
   $('#fSlug').value = slugify($('#fName').value);
 });
 
-// Auto-check trùng slug
 $('#fSlug').addEventListener('blur', ()=>{
   const slug = $('#fSlug').value.trim().toLowerCase();
   if(!slug || editingSlug === slug) return;
@@ -1201,7 +1283,6 @@ $('#closeModal').addEventListener('click', ()=> $('#editModal').classList.remove
 $('#cancelModal').addEventListener('click', ()=> $('#editModal').classList.remove('active'));
 $('#editModal').addEventListener('click', e=>{ if(e.target.id==='editModal') e.currentTarget.classList.remove('active'); });
 
-// Preview app trước khi lưu
 $('#previewAppBtn').addEventListener('click', ()=>{
   const app = {
     name: $('#fName').value.trim(),
@@ -1224,7 +1305,6 @@ $('#previewAppBtn').addEventListener('click', ()=>{
 });
 
 function buildPreviewHTML(app){
-  // Escape an toàn
   const eName = escapeHtml(app.name || 'Tên app');
   const eVer = escapeHtml(app.version || '1.0');
   const eSize = escapeHtml(app.size || '?');
@@ -1290,7 +1370,6 @@ $('#saveApp').addEventListener('click', async ()=>{
   if(!/^[a-z0-9-]+$/.test(slug)){ toast('Slug chỉ gồm a-z, 0-9, gạch ngang', true); return; }
   if(!url){ toast('Vui lòng nhập link tải', true); return; }
 
-  // SỬA LỖI J: check trùng slug ngay cả khi đang edit
   const conflict = APPS.find(a=>a.slug === slug && a.slug !== editingSlug);
   if(conflict){ toast('Slug đã tồn tại, chọn slug khác', true); return; }
 
@@ -1329,6 +1408,11 @@ $('#saveApp').addEventListener('click', async ()=>{
     await appsRef.child(slug).set(data);
     toast(editingSlug ? 'Đã cập nhật app' : 'Đã thêm app: ' + name);
     $('#editModal').classList.remove('active');
+
+    // Gửi thông báo Discord khi THÊM MỚI
+    if(!editingSlug){
+      notifyNewApp({...data, slug});
+    }
   } catch(e){
     toast('Lỗi lưu: ' + e.message, true);
     console.error(e);
@@ -1352,6 +1436,7 @@ function loadSettings(){
     $('#cfgDiscord').value = c.discord || '';
     $('#cfgMusicUrl').value = c.musicUrl || '';
     $('#cfgMusicName').value = c.musicName || '';
+    $('#cfgDiscordWebhook').value = c.discordWebhook || '';
   });
 }
 
@@ -1371,6 +1456,7 @@ $('#saveSettingsBtn').addEventListener('click', async ()=>{
     discord: $('#cfgDiscord').value.trim(),
     musicUrl: $('#cfgMusicUrl').value.trim(),
     musicName: $('#cfgMusicName').value.trim(),
+    discordWebhook: $('#cfgDiscordWebhook').value.trim(),
     updatedAt: Date.now(),
     updatedBy: CURRENT_USER.username
   };
