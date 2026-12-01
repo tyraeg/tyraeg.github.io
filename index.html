@@ -355,7 +355,7 @@
       <button class="social-btn" id="bankBtn"><svg class="icon icon-lg"><use href="#i-wallet"/></svg></button>
     </div>
 
-    <audio id="bgAudio" loop preload="auto" style="display:none">
+    <audio id="bgAudio" loop preload="none" style="display:none">
       <source src="https://www.image2url.com/r2/default/audio/1793731385581-9451085c-99bd-440c-88e1-96e28166076a.mp3" type="audio/mpeg">
     </audio>
 
@@ -463,15 +463,20 @@ function fallbackCopy(text, successMsg) {
   }
 }
 
-/* ========== FIREBASE ========== */
+/* ========== FIREBASE (GUARD) ========== */
 let APPS = [];
 let CONFIG = {};
+let db = null;
+let appsRef = null;
+let configRef = null;
 
 try {
-  firebase.initializeApp({ databaseURL: "https://biokhoipa-default-rtdb.firebaseio.com" });
-  const db = firebase.database();
-  const appsRef = db.ref('apps');
-  const configRef = db.ref('config');
+  if (!firebase.apps.length) {
+    firebase.initializeApp({ databaseURL: "https://biokhoipa-default-rtdb.firebaseio.com" });
+  }
+  db = firebase.database();
+  appsRef = db.ref('apps');
+  configRef = db.ref('config');
 
   // ===== ĐỌC CONFIG BIO TỪ FIREBASE =====
   configRef.on('value', snap => {
@@ -517,7 +522,7 @@ try {
 
   // ===== TRACKING LƯỢT TẢI =====
   function trackDownload(slug) {
-    if (!slug) return;
+    if (!slug || !db) return;
     try {
       db.ref('apps/' + slug + '/downloadCount').transaction(current => (current || 0) + 1)
         .catch(err => console.warn('Track error:', err));
@@ -604,16 +609,30 @@ $('#progressContainer').addEventListener('click', e => {
   if (bgAudio.duration && !isNaN(bgAudio.duration)) bgAudio.currentTime = p * bgAudio.duration;
 });
 
+/* ========== VISUALIZER (dùng requestAnimationFrame thay vì setInterval) ========== */
 const visC = $('#visualizer');
 for (let i = 0; i < 13; i++) {
   const b = document.createElement('div');
   b.className = 'vis-bar';
   visC.appendChild(b);
 }
-setInterval(() => {
-  const p = !bgAudio.paused;
-  $$('.vis-bar').forEach(b => b.style.height = p ? (Math.random() * 85 + 15) + '%' : '5%');
-}, 150);
+let visRunning = false;
+function startVisualizer() {
+  if (visRunning) return;
+  visRunning = true;
+  (function loop() {
+    if (!visRunning) return;
+    const p = !bgAudio.paused;
+    $$('.vis-bar').forEach(b => b.style.height = p ? (Math.random() * 85 + 15) + '%' : '5%');
+    setTimeout(loop, 150);
+  })();
+}
+function stopVisualizer() {
+  visRunning = false;
+  $$('.vis-bar').forEach(b => b.style.height = '5%');
+}
+bgAudio.addEventListener('play', startVisualizer);
+bgAudio.addEventListener('pause', stopVisualizer);
 
 /* ========== SPLASH & TYPEWRITER ========== */
 const splashEl = $('#splash');
@@ -718,7 +737,8 @@ function getFilteredApps() {
   return APPS.filter(a => {
     const mf = currentFilter === 'all' || a.type === currentFilter;
     const q = currentSearch;
-    const ms = !q || a.name.toLowerCase().includes(q) || (a.version || '').toLowerCase().includes(q);
+    // FIX: guard a.name có thể undefined
+    const ms = !q || (a.name || '').toLowerCase().includes(q) || (a.version || '').toLowerCase().includes(q);
     return mf && ms;
   });
 }
@@ -726,7 +746,7 @@ function getFilteredApps() {
 function iconHtml(app) {
   const ic = app.icon || '';
   if (!ic) return '<svg viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/></svg>';
-  return ic.startsWith('#') ? `<svg><use href="${ic}"/></svg>` : `<img src="${ic}" alt="${esc(app.name)}" loading="lazy">`;
+  return ic.startsWith('#') ? `<svg><use href="${ic}"/></svg>` : `<img src="${esc(ic)}" alt="${esc(app.name)}" loading="lazy">`;
 }
 
 function formatDate(iso) {
@@ -751,7 +771,8 @@ function renderApps() {
   listEl.innerHTML = f.map(a => {
     const slug = a.slug || '';
     const type = (a.type || '').toLowerCase();
-    return `<a class="app-item" href="/${esc(slug)}" data-slug="${esc(slug)}">
+    // FIX: dùng encodeURIComponent cho href
+    return `<a class="app-item" href="/${encodeURIComponent(slug)}" data-slug="${esc(slug)}">
       <div class="app-icon">${iconHtml(a)}</div>
       <div class="app-info">
         <div class="app-name">${esc(a.name)}${a.isNew ? '<span class="app-new-badge">Mới</span>' : ''}</div>
@@ -791,7 +812,8 @@ function renderIPA(app) {
   const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
   const bundleId = v(app, 'bundleId', '');
   const ipaLink = app.ipaDirectUrl || app.url || '';
-  let installUrl = esc(app.url || '');
+  // FIX LỖI 1: KHÔNG esc() URL — chỉ esc() text hiển thị
+  let installUrl = app.url || '';
   let targetAttr = 'target="_blank" rel="noopener"';
   let warningHtml = '';
   if (isIOS && isSafari && bundleId) {
@@ -982,13 +1004,20 @@ function renderDownloadPage(app) {
   });
 
   downloadPage.querySelector('#dlMainBtn')?.addEventListener('click', e => {
-    trackDownload(app.slug);
     const href = e.currentTarget.getAttribute('href') || '';
+    // FIX: không track nếu href rỗng hoặc '#'
+    if (!href || href === '#') {
+      e.preventDefault();
+      toast('Link tải chưa cập nhật');
+      return;
+    }
+    // Track download
+    if (typeof trackDownload === 'function') trackDownload(app.slug);
     // Nếu là link cài đặt trực tiếp iOS (itms-services) thì để trình duyệt xử lý
     if (href.startsWith('itms-services://')) {
       return;
     }
-    // Với link thường, mở tab mới (có thể bị chặn popup → fallback)
+    // Với link thường, mở tab mới
     e.preventDefault();
     const w = window.open(href, '_blank', 'noopener,noreferrer');
     if (!w) {
@@ -1008,11 +1037,15 @@ function navigate(path, push = true) {
     downloadPage.classList.add('active');
     topControls.classList.add('hide');
     if (splashEl && !splashEl.classList.contains('hidden')) splashEl.classList.add('hidden');
+    // FIX: cập nhật title khi vào download page
+    document.title = esc(app.name) + ' • Tải xuống';
     if (push) history.pushState({ slug }, '', '/' + slug);
   } else {
     bioCard.classList.remove('hidden');
     downloadPage.classList.remove('active');
     topControls.classList.remove('hide');
+    // FIX: reset title khi về trang chủ
+    document.title = 'Bio • ' + (CONFIG.name || 'Lê Trung');
     if (push) history.pushState({}, '', '/');
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1050,15 +1083,6 @@ searchEl.addEventListener('input', e => {
     bioCard.classList.add('show');
   }
 })();
-
-// Dọn dẹp: đảm bảo typewriter bắt đầu khi splash được click lần đầu
-window.addEventListener('load', () => {
-  // Nếu người dùng vào trang chủ, splash hiện ra, đợi click
-  // Nếu vào trang download, splash đã ẩn, không cần typewriter
-  if (location.pathname === '/' || location.pathname === '/index.html') {
-    // Giữ nguyên splash
-  }
-});
 </script>
 </body>
 </html>
