@@ -819,8 +819,8 @@ async function sendDiscord(webhookUrl, textOrEmbed){
   }
   try {
     const body = typeof textOrEmbed === 'string'
-      ? { content: textOrEmbed, username: 'Kho App Bot', avatar_url: 'https://cdn.upanhlaylink.com/i/ZxM7M0wt.png' }
-      : { username: 'Kho App Bot', avatar_url: 'https://cdn.upanhlaylink.com/i/ZxM7M0wt.png', embeds: [textOrEmbed] };
+      ? { content: textOrEmbed, username: 'Kho App BOT', avatar_url: 'https://cdn.upanhlaylink.com/i/5YElbEHd.png' }
+      : { username: 'Thông Báo Kho App', avatar_url: 'https://cdn.upanhlaylink.com/i/5YElbEHd.png', embeds: [textOrEmbed] };
     const r = await fetch(webhookUrl, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
