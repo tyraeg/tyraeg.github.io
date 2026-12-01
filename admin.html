@@ -569,17 +569,23 @@
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 
-// ===== TOAST =====
+// ===== UTILS =====
+function escapeHtml(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function toast(msg, isError){
   const t = $('#toast');
-  t.innerHTML = `<svg class="icon"><use href="#${isError?'i-alert':'i-check'}"/></svg><span>${msg}</span>`;
+  t.innerHTML = `<svg class="icon"><use href="#${isError?'i-alert':'i-check'}"/></svg><span>${escapeHtml(msg)}</span>`;
   t.classList.toggle('error', !!isError);
   t.classList.add('show');
   clearTimeout(t._t); t._t = setTimeout(()=>t.classList.remove('show'), 2400);
 }
 
-// ===== FIREBASE =====
-firebase.initializeApp({databaseURL:"https://biokhoipa-default-rtdb.firebaseio.com"});
+// ===== FIREBASE (GUARD) =====
+if (!firebase.apps.length) {
+  firebase.initializeApp({databaseURL:"https://biokhoipa-default-rtdb.firebaseio.com"});
+}
 const db = firebase.database();
 const appsRef = db.ref('apps');
 const usersRef = db.ref('users');
@@ -723,49 +729,60 @@ $('#togglePass').addEventListener('click', ()=>{
   icon.setAttribute('href', showing ? '#i-eye' : '#i-eye-off');
 });
 
-// ===== CHANGE PASSWORD =====
+// ===== CHANGE PASSWORD (GỘP 1 HANDLER DUY NHẤT) =====
+let cpTargetUser = null; // null = đổi pass chính mình; có giá trị = đổi pass staff (Founder)
+
 (function initChangePass(){
   const modal = document.getElementById('changePassModal');
   const closeBtn = document.getElementById('closeChangePass');
   const cancelBtn = document.getElementById('cancelChangePass');
   const confirmBtn = document.getElementById('confirmChangePass');
-  const err = document.getElementById('changePassError');
   if(!modal) return;
 
   $('#changePassBtn').addEventListener('click', ()=>{
+    cpTargetUser = null;
     $('#cpTitle').textContent = 'Đổi mật khẩu của bạn';
     $('#cpSubtitle').textContent = `Tài khoản: ${CURRENT_USER.username}`;
     $('#cpOldGroup').style.display = 'block';
     ['cpOld','cpNew','cpNew2'].forEach(id=>document.getElementById(id).value='');
-    err.classList.remove('show');
+    $('#changePassError').classList.remove('show');
     modal.classList.add('active');
   });
 
-  function close(){ modal.classList.remove('active'); }
+  function close(){ modal.classList.remove('active'); cpTargetUser = null; }
   closeBtn.addEventListener('click', close);
   cancelBtn.addEventListener('click', close);
   modal.addEventListener('click', e=>{ if(e.target === modal) close(); });
 
+  // 1 handler duy nhất
   confirmBtn.addEventListener('click', async ()=>{
-    const oldP = $('#cpOld').value;
-    const newP = $('#cpNew').value;
-    const newP2 = $('#cpNew2').value;
+    const err = $('#changePassError');
     const showErr = msg => { err.querySelector('span').textContent = msg; err.classList.add('show'); };
     err.classList.remove('show');
+
+    const newP = $('#cpNew').value;
+    const newP2 = $('#cpNew2').value;
     if(!newP || newP.length < 4) return showErr('Mật khẩu mới tối thiểu 4 ký tự');
     if(newP !== newP2) return showErr('Mật khẩu nhập lại không khớp');
+
     try {
-      const snap = await usersRef.child(CURRENT_USER.username).once('value');
-      if(snap.val()?.password !== oldP) return showErr('Mật khẩu cũ không đúng');
-      await usersRef.child(CURRENT_USER.username).update({ password: newP, updatedAt: Date.now() });
-      toast('Đã đổi mật khẩu');
+      if(cpTargetUser){
+        if(!CURRENT_USER || CURRENT_USER.role !== 'admin') return showErr('Không có quyền');
+        await usersRef.child(cpTargetUser).update({ password: newP, updatedAt: Date.now() });
+        toast(`Đã đổi mật khẩu ${cpTargetUser}`);
+      } else {
+        const oldP = $('#cpOld').value;
+        const snap = await usersRef.child(CURRENT_USER.username).once('value');
+        if(snap.val()?.password !== oldP) return showErr('Mật khẩu cũ không đúng');
+        await usersRef.child(CURRENT_USER.username).update({ password: newP, updatedAt: Date.now() });
+        toast('Đã đổi mật khẩu');
+      }
       close();
     } catch(e){ showErr('Lỗi: ' + e.message); }
   });
 })();
 
-// ===== CHANGE STAFF PASSWORD (Founder) =====
-let cpTargetUser = null;
+// Mở modal đổi pass cho Staff (Founder)
 window.openStaffPassChange = function(name){
   if(!CURRENT_USER || CURRENT_USER.role !== 'admin') return toast('Chỉ Founder mới có quyền', true);
   cpTargetUser = name;
@@ -775,24 +792,6 @@ window.openStaffPassChange = function(name){
   ['cpOld','cpNew','cpNew2'].forEach(id=>document.getElementById(id).value='');
   $('#changePassError').classList.remove('show');
   $('#changePassModal').classList.add('active');
-  // Gắn cờ cho handler
-  const confirmBtn = $('#confirmChangePass');
-  const clone = confirmBtn.cloneNode(true);
-  confirmBtn.parentNode.replaceChild(clone, confirmBtn);
-  clone.addEventListener('click', async ()=>{
-    const newP = $('#cpNew').value;
-    const newP2 = $('#cpNew2').value;
-    const err = $('#changePassError');
-    const showErr = msg => { err.querySelector('span').textContent = msg; err.classList.add('show'); };
-    err.classList.remove('show');
-    if(!newP || newP.length < 4) return showErr('Mật khẩu mới tối thiểu 4 ký tự');
-    if(newP !== newP2) return showErr('Mật khẩu nhập lại không khớp');
-    try {
-      await usersRef.child(cpTargetUser).update({ password: newP, updatedAt: Date.now() });
-      toast(`Đã đổi mật khẩu ${cpTargetUser}`);
-      $('#changePassModal').classList.remove('active');
-    } catch(e){ showErr('Lỗi: ' + e.message); }
-  });
 };
 
 // ===== RENDER STAFF =====
@@ -834,9 +833,9 @@ function renderStaff(){
           </div>
           <div class="app-actions">
             ${!isMe ? `
-              <button class="btn btn-ghost btn-sm" onclick="openChangeRole('${escapeHtml(name)}')" title="Đổi role"><svg class="icon"><use href="#i-shield"/></svg>Đổi Role</button>
-              <button class="btn btn-warning btn-sm" onclick="openStaffPassChange('${escapeHtml(name)}')" title="Đổi mật khẩu"><svg class="icon"><use href="#i-key"/></svg>Đổi Pass</button>
-              <button class="btn btn-danger btn-sm" onclick="deleteStaff('${escapeHtml(name)}')"><svg class="icon"><use href="#i-trash"/></svg>Xóa</button>
+              <button class="btn btn-ghost btn-sm" data-action="changerole" data-name="${escapeHtml(name)}" title="Đổi role"><svg class="icon"><use href="#i-shield"/></svg>Đổi Role</button>
+              <button class="btn btn-warning btn-sm" data-action="changepass" data-name="${escapeHtml(name)}" title="Đổi mật khẩu"><svg class="icon"><use href="#i-key"/></svg>Đổi Pass</button>
+              <button class="btn btn-danger btn-sm" data-action="delete" data-name="${escapeHtml(name)}"><svg class="icon"><use href="#i-trash"/></svg>Xóa</button>
             ` : ''}
           </div>
         </div>
@@ -845,6 +844,17 @@ function renderStaff(){
   });
   staffUnsub = () => usersRef.off('value', handler);
 }
+
+// Event delegation cho staff list — tránh lỗi escape quote
+$('#staffList').addEventListener('click', e=>{
+  const btn = e.target.closest('[data-action]');
+  if(!btn) return;
+  const name = btn.dataset.name;
+  const action = btn.dataset.action;
+  if(action === 'delete') deleteStaff(name);
+  if(action === 'changerole') openChangeRole(name);
+  if(action === 'changepass') openStaffPassChange(name);
+});
 
 window.deleteStaff = async function(name){
   if(!CURRENT_USER || CURRENT_USER.role !== 'admin') return toast('Chỉ Founder mới có quyền xóa', true);
@@ -928,7 +938,6 @@ window.openChangeRole = function(name){
 
 // ===== APP STORE =====
 let APPS = [];
-function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 let appFilterState = { search: '', type: 'all', sort: 'newest' };
 
@@ -1009,13 +1018,24 @@ function renderApps(){
         </div>
       </div>
       <div class="app-actions">
-        <button class="btn btn-ghost btn-sm" onclick="previewApp('${escapeHtml(a.slug)}')" title="Xem trước"><svg class="icon"><use href="#i-eye"/></svg></button>
-        <button class="btn btn-ghost btn-sm" onclick="editApp('${escapeHtml(a.slug)}')"><svg class="icon"><use href="#i-edit"/></svg></button>
-        ${canDelete ? `<button class="btn btn-danger btn-sm" onclick="delApp('${escapeHtml(a.slug)}')"><svg class="icon"><use href="#i-trash"/></svg></button>` : ''}
+        <button class="btn btn-ghost btn-sm" data-action="preview" data-slug="${escapeHtml(a.slug)}" title="Xem trước"><svg class="icon"><use href="#i-eye"/></svg></button>
+        <button class="btn btn-ghost btn-sm" data-action="edit" data-slug="${escapeHtml(a.slug)}"><svg class="icon"><use href="#i-edit"/></svg></button>
+        ${canDelete ? `<button class="btn btn-danger btn-sm" data-action="delete" data-slug="${escapeHtml(a.slug)}"><svg class="icon"><use href="#i-trash"/></svg></button>` : ''}
       </div>
     </div>
   `).join('');
 }
+
+// Event delegation cho app list — tránh lỗi escape quote
+$('#appList').addEventListener('click', e=>{
+  const btn = e.target.closest('[data-action]');
+  if(!btn) return;
+  const slug = btn.dataset.slug;
+  const action = btn.dataset.action;
+  if(action === 'preview') previewApp(slug);
+  if(action === 'edit') editApp(slug);
+  if(action === 'delete') delApp(slug);
+});
 
 window.delApp = async function(slug){
   if(CURRENT_USER?.role !== 'admin') return toast('Staff không có quyền xóa', true);
@@ -1026,27 +1046,40 @@ window.delApp = async function(slug){
 
 // ===== PREVIEW APP =====
 window.previewApp = function(slug){
-  const url = new URL('/', location.origin);
-  url.pathname = '/' + slug;
-  // Mở iframe preview
-  $('#previewFrame').src = url.href;
+  // Preview tĩnh bằng cách build HTML từ data app (không phụ thuộc server routing)
+  const app = APPS.find(a=>a.slug === slug);
+  if(!app) return toast('Không tìm thấy app', true);
+  const html = buildPreviewHTML(app);
+  const blob = new Blob([html], {type:'text/html'});
+  const blobUrl = URL.createObjectURL(blob);
+  $('#previewFrame').src = blobUrl;
   $('#previewModal').classList.add('active');
 };
-$('#closePreview').addEventListener('click', ()=>{ $('#previewModal').classList.remove('active'); $('#previewFrame').src = 'about:blank'; });
-$('#previewModal').addEventListener('click', e=>{ if(e.target.id === 'previewModal'){ $('#previewModal').classList.remove('active'); $('#previewFrame').src = 'about:blank'; } });
 
-// ===== ICON UPLOAD (base64 inline) =====
-$('#fIconFile').addEventListener('change', async (e)=>{
-  const file = e.target.files[0];
-  if(!file) return;
-  if(file.size > 200 * 1024){ toast('Ảnh quá lớn (tối đa 200KB)', true); return; }
-  const reader = new FileReader();
-  reader.onload = ()=>{
-    $('#fIcon').value = reader.result;
-    updatePreview();
-    updateIconPreview();
-  };
-  reader.readAsDataURL(file);
+$('#closePreview').addEventListener('click', ()=>{
+  $('#previewModal').classList.remove('active');
+  $('#previewFrame').src = 'about:blank';
+});
+$('#previewModal').addEventListener('click', e=>{
+  if(e.target.id === 'previewModal'){
+    $('#previewModal').classList.remove('active');
+    $('#previewFrame').src = 'about:blank';
+  }
+});
+
+// ===== ICON UPLOAD (delegation, không gắn trùng) =====
+document.addEventListener('change', e=>{
+  if(e.target && e.target.id === 'fIconFile'){
+    const file = e.target.files[0];
+    if(!file) return;
+    if(file.size > 200 * 1024){ toast('Ảnh quá lớn (tối đa 200KB)', true); return; }
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      $('#fIcon').value = reader.result;
+      updatePreview();
+    };
+    reader.readAsDataURL(file);
+  }
 });
 
 function updateIconPreview(){
@@ -1066,15 +1099,7 @@ function updateIconPreview(){
       <input type="file" id="fIconFile" accept="image/*">
     </label>
   `;
-  // Re-attach
-  $('#fIconFile').addEventListener('change', async (e2)=>{
-    const file = e2.target.files[0];
-    if(!file) return;
-    if(file.size > 200 * 1024){ toast('Ảnh quá lớn (tối đa 200KB)', true); return; }
-    const r = new FileReader();
-    r.onload = ()=>{ $('#fIcon').value = r.result; updatePreview(); updateIconPreview(); };
-    r.readAsDataURL(file);
-  });
+  // KHÔNG gắn listener ở đây — đã dùng delegation ở document
 }
 
 // ===== EDIT APP MODAL =====
@@ -1166,7 +1191,8 @@ $('#fName').addEventListener('input', ()=>{
 $('#fSlug').addEventListener('blur', ()=>{
   const slug = $('#fSlug').value.trim().toLowerCase();
   if(!slug || editingSlug === slug) return;
-  if(APPS.some(a=>a.slug === slug)){
+  const conflict = APPS.find(a=>a.slug === slug && a.slug !== editingSlug);
+  if(conflict){
     toast(`Slug "${slug}" đã tồn tại`, true);
   }
 });
@@ -1177,15 +1203,6 @@ $('#editModal').addEventListener('click', e=>{ if(e.target.id==='editModal') e.c
 
 // Preview app trước khi lưu
 $('#previewAppBtn').addEventListener('click', ()=>{
-  const slug = $('#fSlug').value.trim() || slugify($('#fName').value);
-  if(!slug) return toast('Cần nhập slug trước', true);
-  const existing = APPS.find(a=>a.slug === slug);
-  if(!existing && !editingSlug){
-    toast('App chưa lưu, sẽ preview bản nháp', false);
-  }
-  // Mở preview với data hiện tại — dùng iframe với URL của index.html
-  // Nếu app chưa lưu, ta không preview được vì index.html đọc từ Firebase
-  // → Preview tĩnh bằng cách build HTML
   const app = {
     name: $('#fName').value.trim(),
     type: $('#fType').value,
@@ -1207,12 +1224,29 @@ $('#previewAppBtn').addEventListener('click', ()=>{
 });
 
 function buildPreviewHTML(app){
+  // Escape an toàn
+  const eName = escapeHtml(app.name || 'Tên app');
+  const eVer = escapeHtml(app.version || '1.0');
+  const eSize = escapeHtml(app.size || '?');
+  const eDesc = escapeHtml(app.desc || '');
+  const eCompat = escapeHtml(app.compat || '');
+  const eDev = escapeHtml(app.devName || '');
+  const eWarn = escapeHtml(app.warning || '');
+  const eType = (app.type || 'ipa').toUpperCase();
+  let iconHtml = '';
+  if(app.icon){
+    if(app.icon.startsWith('#')){
+      iconHtml = `<svg viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" style="width:100%;height:100%"><use href="${escapeHtml(app.icon)}"/></svg>`;
+    } else {
+      iconHtml = `<img src="${escapeHtml(app.icon)}" alt="">`;
+    }
+  }
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Preview</title>
   <style>
-  *{box-sizing:border-box;margin:0;padding:0;font-family:Inter,sans-serif}
-  body{background:#0e1017;color:#fff;padding:2rem 1rem;display:flex;justify-content:center}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:Inter,system-ui,sans-serif}
+  body{background:#0e1017;color:#fff;padding:2rem 1rem;display:flex;justify-content:center;min-height:100vh}
   .card{max-width:420px;width:100%;background:#0e1017;border-radius:26px;padding:2rem 1.5rem;border:1px solid rgba(255,255,255,.06)}
-  .icon{width:94px;height:94px;border-radius:22px;background:#fff;overflow:hidden;margin:0 auto 18px}
+  .icon{width:94px;height:94px;border-radius:22px;background:#fff;overflow:hidden;margin:0 auto 18px;display:flex;align-items:center;justify-content:center}
   .icon img,.icon svg{width:100%;height:100%;object-fit:cover}
   h1{font-size:23px;font-weight:800;text-align:center;margin-bottom:6px}
   .sub{text-align:center;color:rgba(255,255,255,.45);font-size:13px;margin-bottom:22px}
@@ -1227,19 +1261,19 @@ function buildPreviewHTML(app){
   .warn{margin-top:16px;padding:13px 15px;border-radius:12px;font-size:12.5px;color:#fcd34d;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.22)}
   </style></head><body>
   <div class="card">
-    <div class="icon">${app.icon ? (app.icon.startsWith('#') ? `<svg><use href="${app.icon}"/></svg>` : `<img src="${app.icon}">`) : ''}</div>
-    <h1>${escapeHtml(app.name||'Tên app')}</h1>
-    <div class="sub">${escapeHtml(app.version||'1.0')} • ${escapeHtml(app.size||'?')}</div>
+    <div class="icon">${iconHtml}</div>
+    <h1>${eName}</h1>
+    <div class="sub">${eVer} • ${eSize}</div>
     <a class="cta" href="#">Tải xuống</a>
-    ${app.desc ? `<div class="section"><h3>Mô tả</h3><div class="desc">${escapeHtml(app.desc)}</div></div>` : ''}
+    ${eDesc ? `<div class="section"><h3>Mô tả</h3><div class="desc">${eDesc}</div></div>` : ''}
     <div class="section"><h3>Thông tin</h3>
-      <div class="row"><span>Loại</span><span>${(app.type||'ipa').toUpperCase()}</span></div>
-      <div class="row"><span>Phiên bản</span><span>${escapeHtml(app.version||'1.0')}</span></div>
-      <div class="row"><span>Dung lượng</span><span>${escapeHtml(app.size||'?')}</span></div>
-      ${app.compat ? `<div class="row"><span>Tương thích</span><span>${escapeHtml(app.compat)}</span></div>` : ''}
-      ${app.devName ? `<div class="row"><span>Nhà phát triển</span><span>${escapeHtml(app.devName)}</span></div>` : ''}
+      <div class="row"><span>Loại</span><span>${eType}</span></div>
+      <div class="row"><span>Phiên bản</span><span>${eVer}</span></div>
+      <div class="row"><span>Dung lượng</span><span>${eSize}</span></div>
+      ${eCompat ? `<div class="row"><span>Tương thích</span><span>${eCompat}</span></div>` : ''}
+      ${eDev ? `<div class="row"><span>Nhà phát triển</span><span>${eDev}</span></div>` : ''}
     </div>
-    ${app.warning ? `<div class="warn">${escapeHtml(app.warning)}</div>` : ''}
+    ${eWarn ? `<div class="warn">${eWarn}</div>` : ''}
   </div>
   </body></html>`;
 }
@@ -1255,7 +1289,10 @@ $('#saveApp').addEventListener('click', async ()=>{
   if(!slug){ toast('Slug không hợp lệ', true); return; }
   if(!/^[a-z0-9-]+$/.test(slug)){ toast('Slug chỉ gồm a-z, 0-9, gạch ngang', true); return; }
   if(!url){ toast('Vui lòng nhập link tải', true); return; }
-  if(!editingSlug && APPS.some(a=>a.slug === slug)){ toast('Slug đã tồn tại, chọn slug khác', true); return; }
+
+  // SỬA LỖI J: check trùng slug ngay cả khi đang edit
+  const conflict = APPS.find(a=>a.slug === slug && a.slug !== editingSlug);
+  if(conflict){ toast('Slug đã tồn tại, chọn slug khác', true); return; }
 
   const oldApp = editingSlug ? APPS.find(a=>a.slug===editingSlug) : null;
   const data = {
