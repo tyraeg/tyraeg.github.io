@@ -609,7 +609,7 @@ $('#progressContainer').addEventListener('click', e => {
   if (bgAudio.duration && !isNaN(bgAudio.duration)) bgAudio.currentTime = p * bgAudio.duration;
 });
 
-/* ========== VISUALIZER (dùng requestAnimationFrame thay vì setInterval) ========== */
+/* ========== VISUALIZER ========== */
 const visC = $('#visualizer');
 for (let i = 0; i < 13; i++) {
   const b = document.createElement('div');
@@ -737,7 +737,6 @@ function getFilteredApps() {
   return APPS.filter(a => {
     const mf = currentFilter === 'all' || a.type === currentFilter;
     const q = currentSearch;
-    // FIX: guard a.name có thể undefined
     const ms = !q || (a.name || '').toLowerCase().includes(q) || (a.version || '').toLowerCase().includes(q);
     return mf && ms;
   });
@@ -771,7 +770,6 @@ function renderApps() {
   listEl.innerHTML = f.map(a => {
     const slug = a.slug || '';
     const type = (a.type || '').toLowerCase();
-    // FIX: dùng encodeURIComponent cho href
     return `<a class="app-item" href="/${encodeURIComponent(slug)}" data-slug="${esc(slug)}">
       <div class="app-icon">${iconHtml(a)}</div>
       <div class="app-info">
@@ -812,7 +810,6 @@ function renderIPA(app) {
   const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
   const bundleId = v(app, 'bundleId', '');
   const ipaLink = app.ipaDirectUrl || app.url || '';
-  // FIX LỖI 1: KHÔNG esc() URL — chỉ esc() text hiển thị
   let installUrl = app.url || '';
   let targetAttr = 'target="_blank" rel="noopener"';
   let warningHtml = '';
@@ -1003,27 +1000,32 @@ function renderDownloadPage(app) {
     }
   });
 
+  // ===== FIX: XỬ LÝ CLICK NÚT TẢI XUỐNG =====
   downloadPage.querySelector('#dlMainBtn')?.addEventListener('click', e => {
     const href = e.currentTarget.getAttribute('href') || '';
-    // FIX: không track nếu href rỗng hoặc '#'
+    
+    // 1. Nếu chưa có link
     if (!href || href === '#') {
       e.preventDefault();
       toast('Link tải chưa cập nhật');
       return;
     }
-    // Track download
-    if (typeof trackDownload === 'function') trackDownload(app.slug);
-    // Nếu là link cài đặt trực tiếp iOS (itms-services) thì để trình duyệt xử lý
+    
+    // 2. Track lượt tải (không chặn luồng)
+    if (typeof trackDownload === 'function') {
+      try { trackDownload(app.slug); } catch(_) {}
+    }
+    
+    // 3. Nếu là link cài đặt IPA trực tiếp (itms-services) -> Cho chạy bình thường
     if (href.startsWith('itms-services://')) {
       return;
     }
-    // Với link thường, mở tab mới
-    e.preventDefault();
-    const w = window.open(href, '_blank', 'noopener,noreferrer');
-    if (!w) {
-      // Fallback: điều hướng trực tiếp
-      window.location.href = href;
-    }
+    
+    // 4. Nếu là link thường (MediaFire, Google Drive, v.v...) -> Sử dụng thuộc tính target
+    // Tuyệt đối không dùng window.open để tránh bị trình duyệt chặn popup
+    e.currentTarget.target = '_blank';
+    e.currentTarget.rel = 'noopener noreferrer';
+    // Không gọi e.preventDefault() để trình duyệt tự động mở link
   });
 }
 
@@ -1037,14 +1039,12 @@ function navigate(path, push = true) {
     downloadPage.classList.add('active');
     topControls.classList.add('hide');
     if (splashEl && !splashEl.classList.contains('hidden')) splashEl.classList.add('hidden');
-    // FIX: cập nhật title khi vào download page
     document.title = esc(app.name) + ' • Tải xuống';
     if (push) history.pushState({ slug }, '', '/' + slug);
   } else {
     bioCard.classList.remove('hidden');
     downloadPage.classList.remove('active');
     topControls.classList.remove('hide');
-    // FIX: reset title khi về trang chủ
     document.title = 'Bio • ' + (CONFIG.name || 'Lê Trung');
     if (push) history.pushState({}, '', '/');
   }
