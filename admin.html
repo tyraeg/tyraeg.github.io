@@ -848,12 +848,12 @@ async function notifyNewApp(app){
     const embed = {
       title: '<a:emoji_14:1577405027012583454> App Mới Vừa Được Thêm!',
       color: 0x3b82f6,
-      description: `**${app.name}** Vừa Được Thêm Vào Website`,
+      description: `App **${app.name}** Vừa Được Thêm Vào Website`,
       fields: [
         { name: '<:be_coins000:1577405369423237155> Loại', value: (app.type||'ipa').toUpperCase(), inline: true },
         { name: '<:pnv_info1:1577406205880442910> Phiên bản', value: app.version || '1.0', inline: true },
         { name: '<:BraversServer:1577406342883180646> Dung lượng', value: app.size || '?', inline: true },
-        { name: '<:12023staff:1577405206088646823> Admin', value: `${CURRENT_USER.username} (${ROLE_LABEL[CURRENT_USER.role]})`, inline: true },
+        { name: '<:12023staff:1577405206088646823> Người Thêm', value: `${CURRENT_USER.username} (${ROLE_LABEL[CURRENT_USER.role]})`, inline: true },
         { name: '<:Link:1577405881191239771> Link', value: `[Xem trên web](${appUrl})`, inline: true }
       ],
       timestamp: new Date().toISOString(),
