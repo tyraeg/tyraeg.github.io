@@ -43,7 +43,7 @@
   .control-btn:hover{background:var(--surface-hover);box-shadow:var(--shadow-md);transform:translateY(-1px);color:var(--accent-1)}
 
   .splash{position:fixed;inset:0;background:linear-gradient(135deg,var(--bg-gradient-1),var(--bg-gradient-2));display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;cursor:pointer;transition:.6s}
-  .splash.hidden{opacity:0;visibility:hidden}
+  .splash.hidden{opacity:0;visibility:hidden;pointer-events:none}
   .splash-logo{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--accent-1),var(--accent-2));display:flex;align-items:center;justify-content:center;color:#fff;font-size:2rem;font-weight:800;margin-bottom:1.5rem;box-shadow:0 12px 30px rgba(59,130,246,.25);animation:splashPulse 2s ease-in-out infinite}
   @keyframes splashPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
   .splash-text{font-size:1.5rem;font-weight:700;margin-bottom:.5rem}
@@ -346,12 +346,12 @@
       <div class="info-card wide quote-card" id="bioQuote">Anh vốn dĩ không phải người tốt, chỉ vì yêu em nên anh mới trở thành người tốt</div>
     </div>
     <div class="socials">
-      <a href="https://www.facebook.com/share/14vDd2fvqQP/" target="_blank" class="social-btn" id="socialFacebook"><svg class="icon icon-lg"><use href="#i-facebook"/></svg></a>
-      <a href="https://instagram.com/@tyraeg_" target="_blank" class="social-btn" id="socialInstagram"><svg class="icon icon-lg"><use href="#i-instagram"/></svg></a>
-      <a href="https://www.tiktok.com/@tyraeg_" target="_blank" class="social-btn" id="socialTiktok"><svg class="icon icon-lg"><use href="#i-tiktok"/></svg></a>
-      <a href="https://locket.cam/tyraeg16" target="_blank" class="social-btn" id="socialLocket"><svg class="icon icon-lg"><use href="#i-locket"/></svg></a>
-      <a href="https://open.spotify.com/user/31oduhkytivxi2bhh47plpatzbxq" target="_blank" class="social-btn" id="socialSpotify"><svg class="icon icon-lg"><use href="#i-spotify"/></svg></a>
-      <a href="https://discord.com/@paw162" target="_blank" class="social-btn" id="socialDiscord"><svg class="icon icon-lg"><use href="#i-discord"/></svg></a>
+      <a href="https://www.facebook.com/share/14vDd2fvqQP/" target="_blank" class="social-btn" id="socialFacebook" rel="noopener"><svg class="icon icon-lg"><use href="#i-facebook"/></svg></a>
+      <a href="https://instagram.com/@tyraeg_" target="_blank" class="social-btn" id="socialInstagram" rel="noopener"><svg class="icon icon-lg"><use href="#i-instagram"/></svg></a>
+      <a href="https://www.tiktok.com/@tyraeg_" target="_blank" class="social-btn" id="socialTiktok" rel="noopener"><svg class="icon icon-lg"><use href="#i-tiktok"/></svg></a>
+      <a href="https://locket.cam/tyraeg16" target="_blank" class="social-btn" id="socialLocket" rel="noopener"><svg class="icon icon-lg"><use href="#i-locket"/></svg></a>
+      <a href="https://open.spotify.com/user/31oduhkytivxi2bhh47plpatzbxq" target="_blank" class="social-btn" id="socialSpotify" rel="noopener"><svg class="icon icon-lg"><use href="#i-spotify"/></svg></a>
+      <a href="https://discord.com/@paw162" target="_blank" class="social-btn" id="socialDiscord" rel="noopener"><svg class="icon icon-lg"><use href="#i-discord"/></svg></a>
       <button class="social-btn" id="bankBtn"><svg class="icon icon-lg"><use href="#i-wallet"/></svg></button>
     </div>
 
@@ -415,7 +415,7 @@
       <div class="bank-info-item"><span>Số TK</span><div style="display:flex;align-items:center;gap:.4rem"><strong>31189838888</strong><button class="copy-icon-btn" id="copyStkBtn"><svg class="icon"><use href="#i-copy"/></svg></button></div></div>
       <div class="bank-info-item"><span>Chủ thẻ</span><strong>LE BAO TRUNG</strong></div>
     </div>
-    <div id="bankQrContainer"><img id="bankQrImg" src="" alt="QR" width="200" height="200"></div>
+    <div id="bankQrContainer"><img id="bankQrImg" src="" alt="QR chuyển khoản" width="200" height="200" loading="lazy"></div>
   </div>
 </div>
 
@@ -424,146 +424,374 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
-const $=s=>document.querySelector(s);
-function toast(msg){const t=$('#toast');$('#toastText').textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),2000)}
+/* ========== UTILITIES ========== */
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
 
-firebase.initializeApp({databaseURL:"https://biokhoipa-default-rtdb.firebaseio.com"});
-const db=firebase.database(), appsRef=db.ref('apps'), configRef=db.ref('config');
+function toast(msg) {
+  const t = $('#toast');
+  $('#toastText').textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 2000);
+}
 
-// ===== ĐỌC CONFIG BIO TỪ FIREBASE =====
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function copyText(text, successMsg = 'Đã copy!') {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+  } else {
+    fallbackCopy(text, successMsg);
+  }
+}
+
+function fallbackCopy(text, successMsg) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    toast(successMsg);
+  } catch (e) {
+    toast('Không thể copy!');
+  }
+}
+
+/* ========== FIREBASE ========== */
+let APPS = [];
 let CONFIG = {};
-configRef.on('value', snap=>{
-  CONFIG = snap.val() || {};
-  if(!CONFIG.name && !CONFIG.tagline && !CONFIG.email) return; // chưa cấu hình
 
-  if(CONFIG.name){
-    $('#bioName').textContent = CONFIG.name;
-    $('#splashText').textContent = CONFIG.name;
-    $('#splashLogo').textContent = CONFIG.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
-    $('#copyrightName').textContent = CONFIG.name;
-    document.title = 'Bio • ' + CONFIG.name;
-  }
-  if(CONFIG.tagline){
-    // Reset typewriter với text mới
-    window.__typewriterText = CONFIG.tagline;
-    if(window.startType){ window.__typewriterStarted = false; window.startType(); }
-  }
-  if(CONFIG.location) $('#bioLocation').textContent = CONFIG.location;
-  if(CONFIG.email){
-    const a = $('#bioEmail');
-    a.textContent = CONFIG.email;
-    a.href = 'mailto:' + CONFIG.email;
-  }
-  if(CONFIG.quote) $('#bioQuote').textContent = CONFIG.quote;
-  if(CONFIG.facebook) $('#socialFacebook').href = CONFIG.facebook;
-  if(CONFIG.instagram) $('#socialInstagram').href = CONFIG.instagram;
-  if(CONFIG.tiktok) $('#socialTiktok').href = CONFIG.tiktok;
-  if(CONFIG.locket) $('#socialLocket').href = CONFIG.locket;
-  if(CONFIG.spotify) $('#socialSpotify').href = CONFIG.spotify;
-  if(CONFIG.discord) $('#socialDiscord').href = CONFIG.discord;
-  if(CONFIG.musicUrl){
-    const audio = $('#bgAudio');
-    const src = audio.querySelector('source');
-    if(src.src !== CONFIG.musicUrl){
-      src.src = CONFIG.musicUrl;
-      audio.load();
+try {
+  firebase.initializeApp({ databaseURL: "https://biokhoipa-default-rtdb.firebaseio.com" });
+  const db = firebase.database();
+  const appsRef = db.ref('apps');
+  const configRef = db.ref('config');
+
+  // ===== ĐỌC CONFIG BIO TỪ FIREBASE =====
+  configRef.on('value', snap => {
+    CONFIG = snap.val() || {};
+    if (!CONFIG.name && !CONFIG.tagline && !CONFIG.email) return;
+
+    if (CONFIG.name) {
+      $('#bioName').textContent = CONFIG.name;
+      $('#splashText').textContent = CONFIG.name;
+      const initials = CONFIG.name.split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      $('#splashLogo').textContent = initials || 'LT';
+      $('#copyrightName').textContent = CONFIG.name;
+      document.title = 'Bio • ' + CONFIG.name;
     }
+    if (CONFIG.tagline) {
+      window.__typewriterText = CONFIG.tagline;
+      window.__typewriterStarted = false;
+      if (window.startType) window.startType();
+    }
+    if (CONFIG.location) $('#bioLocation').textContent = CONFIG.location;
+    if (CONFIG.email) {
+      const a = $('#bioEmail');
+      a.textContent = CONFIG.email;
+      a.href = 'mailto:' + CONFIG.email;
+    }
+    if (CONFIG.quote) $('#bioQuote').textContent = CONFIG.quote;
+    if (CONFIG.facebook) $('#socialFacebook').href = CONFIG.facebook;
+    if (CONFIG.instagram) $('#socialInstagram').href = CONFIG.instagram;
+    if (CONFIG.tiktok) $('#socialTiktok').href = CONFIG.tiktok;
+    if (CONFIG.locket) $('#socialLocket').href = CONFIG.locket;
+    if (CONFIG.spotify) $('#socialSpotify').href = CONFIG.spotify;
+    if (CONFIG.discord) $('#socialDiscord').href = CONFIG.discord;
+    if (CONFIG.musicUrl) {
+      const audio = $('#bgAudio');
+      const src = audio.querySelector('source');
+      if (src.src !== CONFIG.musicUrl) {
+        src.src = CONFIG.musicUrl;
+        audio.load();
+      }
+    }
+    if (CONFIG.musicName) $('#trackName').textContent = CONFIG.musicName;
+  });
+
+  // ===== TRACKING LƯỢT TẢI =====
+  function trackDownload(slug) {
+    if (!slug) return;
+    try {
+      db.ref('apps/' + slug + '/downloadCount').transaction(current => (current || 0) + 1)
+        .catch(err => console.warn('Track error:', err));
+    } catch (e) { console.warn(e); }
   }
-  if(CONFIG.musicName) $('#trackName').textContent = CONFIG.musicName;
+
+  // ===== LOAD APPS =====
+  function normalizeApps(data) {
+    if (!data) return [];
+    if (Array.isArray(data)) return data.filter(Boolean);
+    return Object.keys(data).map(k => {
+      const app = data[k];
+      if (app && !app.slug) app.slug = k;
+      return app;
+    }).filter(Boolean);
+  }
+
+  appsRef.on('value', snap => {
+    APPS = normalizeApps(snap.val());
+    console.log('Apps:', APPS.length);
+    renderApps();
+    const path = location.pathname;
+    if (path && path !== '/' && path !== '/index.html') {
+      const slug = path.replace(/^\//, '').split('/')[0];
+      const app = APPS.find(a => a.slug === slug);
+      if (app) {
+        renderDownloadPage(app);
+        $('#bioCard').classList.add('hidden');
+        $('#downloadPage').classList.add('active');
+        $('#topControls').classList.add('hide');
+        if ($('#splash') && !$('#splash').classList.contains('hidden')) $('#splash').classList.add('hidden');
+      }
+    }
+  }, err => {
+    console.error(err);
+    $('#appList').innerHTML = '<div class="app-empty">Không kết nối được Firebase 😢</div>';
+    $('#appCount').textContent = 'lỗi';
+  });
+
+} catch (e) {
+  console.error('Firebase init error:', e);
+  $('#appList').innerHTML = '<div class="app-empty">Lỗi kết nối Firebase 😢</div>';
+  $('#appCount').textContent = 'lỗi';
+}
+
+/* ========== AUDIO ========== */
+const bgAudio = $('#bgAudio');
+const playIcon = $('#playIcon');
+const musicInfo = $('#musicInfo');
+const playBtn = $('#playPauseBtn');
+
+function setPlayIcon(p) {
+  playIcon.innerHTML = p ? '<use href="#i-pause"/>' : '<use href="#i-play"/>';
+  musicInfo.classList.toggle('playing', p);
+}
+bgAudio.addEventListener('play', () => setPlayIcon(true));
+bgAudio.addEventListener('pause', () => setPlayIcon(false));
+bgAudio.addEventListener('volumechange', () => {
+  $('#volumeIcon').innerHTML = bgAudio.muted ? '<use href="#i-mute"/>' : '<use href="#i-volume"/>';
+});
+bgAudio.addEventListener('timeupdate', () => {
+  if (bgAudio.duration && !isNaN(bgAudio.duration)) {
+    $('#progressBar').style.width = (bgAudio.currentTime / bgAudio.duration) * 100 + '%';
+    const m = Math.floor(bgAudio.currentTime / 60);
+    const s = Math.floor(bgAudio.currentTime % 60).toString().padStart(2, '0');
+    $('#currentTime').textContent = `${m}:${s}`;
+  }
+});
+bgAudio.addEventListener('loadedmetadata', () => {
+  if (bgAudio.duration && !isNaN(bgAudio.duration)) {
+    const m = Math.floor(bgAudio.duration / 60);
+    const s = Math.floor(bgAudio.duration % 60).toString().padStart(2, '0');
+    $('#duration').textContent = `${m}:${s}`;
+  }
+});
+playBtn.addEventListener('click', () => {
+  if (bgAudio.paused) bgAudio.play().catch(() => toast('Không phát được'));
+  else bgAudio.pause();
+});
+$('#muteBtn').addEventListener('click', () => { bgAudio.muted = !bgAudio.muted; });
+$('#progressContainer').addEventListener('click', e => {
+  const r = $('#progressContainer').getBoundingClientRect();
+  const p = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  if (bgAudio.duration && !isNaN(bgAudio.duration)) bgAudio.currentTime = p * bgAudio.duration;
 });
 
-// Audio
-const bgAudio=$('#bgAudio'), playIcon=$('#playIcon'), musicInfo=$('#musicInfo'), playBtn=$('#playPauseBtn');
-function setPlayIcon(p){playIcon.innerHTML=p?'<use href="#i-pause"/>':'<use href="#i-play"/>';musicInfo.classList.toggle('playing',p)}
-bgAudio.addEventListener('play',()=>setPlayIcon(true));
-bgAudio.addEventListener('pause',()=>setPlayIcon(false));
-bgAudio.addEventListener('volumechange',()=>{$('#volumeIcon').innerHTML=bgAudio.muted?'<use href="#i-mute"/>':'<use href="#i-volume"/>'});
-bgAudio.addEventListener('timeupdate',()=>{if(bgAudio.duration&&!isNaN(bgAudio.duration)){$('#progressBar').style.width=(bgAudio.currentTime/bgAudio.duration)*100+'%';const m=Math.floor(bgAudio.currentTime/60),s=Math.floor(bgAudio.currentTime%60).toString().padStart(2,'0');$('#currentTime').textContent=`${m}:${s}`}});
-bgAudio.addEventListener('loadedmetadata',()=>{const m=Math.floor(bgAudio.duration/60),s=Math.floor(bgAudio.duration%60).toString().padStart(2,'0');$('#duration').textContent=`${m}:${s}`});
-playBtn.addEventListener('click',()=>{if(bgAudio.paused)bgAudio.play().catch(()=>toast('Không phát được'));else bgAudio.pause()});
-$('#muteBtn').addEventListener('click',()=>{bgAudio.muted=!bgAudio.muted});
-$('#progressContainer').addEventListener('click',e=>{const r=$('#progressContainer').getBoundingClientRect();const p=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));if(bgAudio.duration&&!isNaN(bgAudio.duration))bgAudio.currentTime=p*bgAudio.duration});
+const visC = $('#visualizer');
+for (let i = 0; i < 13; i++) {
+  const b = document.createElement('div');
+  b.className = 'vis-bar';
+  visC.appendChild(b);
+}
+setInterval(() => {
+  const p = !bgAudio.paused;
+  $$('.vis-bar').forEach(b => b.style.height = p ? (Math.random() * 85 + 15) + '%' : '5%');
+}, 150);
 
-const visC=$('#visualizer');
-for(let i=0;i<13;i++){const b=document.createElement('div');b.className='vis-bar';visC.appendChild(b)}
-setInterval(()=>{const p=!bgAudio.paused;document.querySelectorAll('.vis-bar').forEach(b=>b.style.height=p?(Math.random()*85+15)+'%':'5%')},150);
+/* ========== SPLASH & TYPEWRITER ========== */
+const splashEl = $('#splash');
+splashEl.addEventListener('click', () => {
+  splashEl.classList.add('hidden');
+  $('#bioCard').classList.add('show');
+  bgAudio.volume = 1;
+  bgAudio.muted = false;
+  bgAudio.play().catch(() => {});
+  setTimeout(() => window.startType?.(), 400);
+});
 
-$('#splash').addEventListener('click',()=>{$('#splash').classList.add('hidden');$('#bioCard').classList.add('show');bgAudio.volume=1;bgAudio.muted=false;bgAudio.play().catch(()=>{});setTimeout(()=>window.startType?.(),400)});
-
-(function(){
-  const el=$('#typewriterText');
+(function () {
+  const el = $('#typewriterText');
   window.__typewriterStarted = false;
-  window.startType = ()=>{
-    if(window.__typewriterStarted) return;
+  window.startType = () => {
+    if (window.__typewriterStarted) return;
     window.__typewriterStarted = true;
     const text = window.__typewriterText || 'Student & Developer';
-    let i=0;
-    el.textContent='';
-    (function t(){
+    let i = 0;
+    el.textContent = '';
+    (function t() {
       el.textContent = text.substring(0, i);
       i++;
-      if(i <= text.length) setTimeout(t, 65);
+      if (i <= text.length) setTimeout(t, 65);
     })();
   };
 })();
-(function(){const c=$('#liveClock');const t=()=>{c.textContent=new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})};t();setInterval(t,1000)})();
-(function(){const btn=$('#darkBtn'),icon=$('#darkIcon');const s=localStorage.getItem('soft_dark');if(s==='1'){document.body.classList.add('dark');icon.setAttribute('href','#i-sun')}btn.addEventListener('click',()=>{document.body.classList.toggle('dark');const d=document.body.classList.contains('dark');icon.setAttribute('href',d?'#i-sun':'#i-moon');localStorage.setItem('soft_dark',d?'1':'0')})})();
-(function(){const m=$('#qrModal');$('#qrBtn').addEventListener('click',e=>{e.stopPropagation();const u=window.location.href;$('#qrcodeContainer').innerHTML=`<img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(u)}" alt="QR" width="220" height="220">`;$('#qrUrl').textContent=u;m.classList.add('active')});const c=()=>m.classList.remove('active');$('#qrModalClose').addEventListener('click',c);m.addEventListener('click',e=>{if(e.target===m)c()});$('#qrCopyBtn').addEventListener('click',()=>navigator.clipboard.writeText(window.location.href).then(()=>toast('Đã copy!')))})();
-(function(){const m=$('#bankModal');$('#bankBtn').addEventListener('click',e=>{e.stopPropagation();$('#bankQrImg').src='https://img.vietqr.io/image/TPBANK-31189838888-compact.png?accountName=LE%20BAO%20TRUNG';m.classList.add('active')});const c=()=>m.classList.remove('active');$('#bankModalClose').addEventListener('click',c);m.addEventListener('click',e=>{if(e.target===m)c()});$('#copyStkBtn').addEventListener('click',()=>navigator.clipboard.writeText('31189838888').then(()=>toast('Đã copy STK!')))})();
 
-// ========= APP STORE =========
-let APPS=[], currentFilter='all', currentSearch='';
-const listEl=$('#appList'), countEl=$('#appCount'), searchEl=$('#appSearch'), tabsEl=$('#appTabs'),
-      bioCard=$('#bioCard'), downloadPage=$('#downloadPage'), splash=$('#splash'), topControls=$('#topControls');
+/* ========== CLOCK ========== */
+(function () {
+  const c = $('#liveClock');
+  const t = () => {
+    try {
+      c.textContent = new Date().toLocaleTimeString('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      });
+    } catch (e) { c.textContent = new Date().toLocaleTimeString(); }
+  };
+  t();
+  setInterval(t, 1000);
+})();
 
-function getFilteredApps(){return APPS.filter(a=>{const mf=currentFilter==='all'||a.type===currentFilter;const q=currentSearch;const ms=!q||a.name.toLowerCase().includes(q)||(a.version||'').toLowerCase().includes(q);return mf&&ms})}
-function iconHtml(app){const ic=app.icon||'';if(!ic)return '<svg viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/></svg>';return ic.startsWith('#')?`<svg><use href="${ic}"/></svg>`:`<img src="${ic}" alt="${app.name}">`}
-function formatDate(iso){if(!iso)return 'Đang cập nhật';const d=new Date(iso);if(isNaN(d))return 'Đang cập nhật';return `${d.getDate()} thg ${d.getMonth()+1}, ${d.getFullYear()}`}
+/* ========== DARK MODE ========== */
+(function () {
+  const btn = $('#darkBtn'), icon = $('#darkIcon');
+  const s = localStorage.getItem('soft_dark');
+  if (s === '1') {
+    document.body.classList.add('dark');
+    icon.setAttribute('href', '#i-sun');
+  }
+  btn.addEventListener('click', () => {
+    document.body.classList.toggle('dark');
+    const d = document.body.classList.contains('dark');
+    icon.setAttribute('href', d ? '#i-sun' : '#i-moon');
+    localStorage.setItem('soft_dark', d ? '1' : '0');
+  });
+})();
 
-function renderApps(){
-  if(!APPS.length){listEl.innerHTML='<div class="app-empty">Chưa có ứng dụng nào.</div>';countEl.textContent='0 file';return}
-  const f=getFilteredApps();
-  if(!f.length){listEl.innerHTML='<div class="app-empty">Không tìm thấy ứng dụng nào 😢</div>';countEl.textContent='0 file';return}
-  listEl.innerHTML=f.map(a=>`<a class="app-item" href="/${a.slug}" data-slug="${a.slug}">
-    <div class="app-icon">${iconHtml(a)}</div>
-    <div class="app-info">
-      <div class="app-name">${a.name}${a.isNew?'<span class="app-new-badge">Mới</span>':''}</div>
-      <div class="app-meta">
-        <span class="app-type-badge ${a.type}">${a.type.toUpperCase()}</span>
-        <span>${a.version||''}</span>
-        ${a.size?`<span>•</span><span>${a.size}</span>`:''}
-        ${a.compat?`<span>•</span><span>${a.compat}</span>`:''}
+/* ========== QR MODAL ========== */
+(function () {
+  const m = $('#qrModal');
+  $('#qrBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    const u = window.location.href;
+    $('#qrcodeContainer').innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(u)}" alt="QR code" width="220" height="220" loading="lazy">`;
+    $('#qrUrl').textContent = u;
+    m.classList.add('active');
+  });
+  const c = () => m.classList.remove('active');
+  $('#qrModalClose').addEventListener('click', c);
+  m.addEventListener('click', e => { if (e.target === m) c(); });
+  $('#qrCopyBtn').addEventListener('click', () => copyText(window.location.href));
+})();
+
+/* ========== BANK MODAL ========== */
+(function () {
+  const m = $('#bankModal');
+  $('#bankBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    $('#bankQrImg').src = 'https://img.vietqr.io/image/TPBANK-31189838888-compact.png?accountName=LE%20BAO%20TRUNG';
+    m.classList.add('active');
+  });
+  const c = () => m.classList.remove('active');
+  $('#bankModalClose').addEventListener('click', c);
+  m.addEventListener('click', e => { if (e.target === m) c(); });
+  $('#copyStkBtn').addEventListener('click', () => copyText('31189838888', 'Đã copy STK!'));
+})();
+
+/* ========== APP STORE ========== */
+let currentFilter = 'all';
+let currentSearch = '';
+const listEl = $('#appList');
+const countEl = $('#appCount');
+const searchEl = $('#appSearch');
+const tabsEl = $('#appTabs');
+const bioCard = $('#bioCard');
+const downloadPage = $('#downloadPage');
+const topControls = $('#topControls');
+
+function getFilteredApps() {
+  return APPS.filter(a => {
+    const mf = currentFilter === 'all' || a.type === currentFilter;
+    const q = currentSearch;
+    const ms = !q || a.name.toLowerCase().includes(q) || (a.version || '').toLowerCase().includes(q);
+    return mf && ms;
+  });
+}
+
+function iconHtml(app) {
+  const ic = app.icon || '';
+  if (!ic) return '<svg viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/></svg>';
+  return ic.startsWith('#') ? `<svg><use href="${ic}"/></svg>` : `<img src="${ic}" alt="${esc(app.name)}" loading="lazy">`;
+}
+
+function formatDate(iso) {
+  if (!iso) return 'Đang cập nhật';
+  const d = new Date(iso);
+  if (isNaN(d)) return 'Đang cập nhật';
+  return `${d.getDate()} thg ${d.getMonth() + 1}, ${d.getFullYear()}`;
+}
+
+function renderApps() {
+  if (!APPS.length) {
+    listEl.innerHTML = '<div class="app-empty">Chưa có ứng dụng nào.</div>';
+    countEl.textContent = '0 file';
+    return;
+  }
+  const f = getFilteredApps();
+  if (!f.length) {
+    listEl.innerHTML = '<div class="app-empty">Không tìm thấy ứng dụng nào 😢</div>';
+    countEl.textContent = '0 file';
+    return;
+  }
+  listEl.innerHTML = f.map(a => {
+    const slug = a.slug || '';
+    const type = (a.type || '').toLowerCase();
+    return `<a class="app-item" href="/${esc(slug)}" data-slug="${esc(slug)}">
+      <div class="app-icon">${iconHtml(a)}</div>
+      <div class="app-info">
+        <div class="app-name">${esc(a.name)}${a.isNew ? '<span class="app-new-badge">Mới</span>' : ''}</div>
+        <div class="app-meta">
+          <span class="app-type-badge ${esc(type)}">${esc(type.toUpperCase())}</span>
+          <span>${esc(a.version || '')}</span>
+          ${a.size ? `<span>•</span><span>${esc(a.size)}</span>` : ''}
+          ${a.compat ? `<span>•</span><span>${esc(a.compat)}</span>` : ''}
+        </div>
       </div>
-    </div>
-    <div class="app-download"><svg class="icon"><use href="#i-download"/></svg></div>
-  </a>`).join('');
-  countEl.textContent=f.length+' file';
+      <div class="app-download"><svg class="icon"><use href="#i-download"/></svg></div>
+    </a>`;
+  }).join('');
+  countEl.textContent = f.length + ' file';
 }
 
-// ========= HELPERS =========
-function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function v(app,key,def=''){return app[key]||def}
-function compatBadge(app,type){const label=app.compat||({ipa:'iOS 16.0+',apk:'Android 16+',tipa:'iOS 16.0+',deb:'iOS 14.0+'}[type]);return `<span class="compat-badge ${type}"><svg><use href="#i-phone"/></svg>${esc(label)}</span>`}
-function featureIcon(){return `<div class="dl-feature-icon"><svg><use href="#i-check"/></svg></div>`}
-
-// ========= TRACKING LƯỢT TẢI =========
-function trackDownload(slug){
-  if(!slug) return;
-  try {
-    db.ref('apps/' + slug + '/downloadCount').transaction(current => (current || 0) + 1)
-      .catch(err => console.warn('Track error:', err));
-  } catch(e){ console.warn(e); }
+function v(app, key, def = '') {
+  return app[key] || def;
 }
 
-// ========= RENDER DOWNLOAD PAGES =========
-function renderIPA(app){
-  const dev=v(app,'devName','Lê Bảo Trung'), devTitle=v(app,'devTitle','Nhà P.Triển'), build=v(app,'buildNumber','1'),
-        reqs=app.requirements?app.requirements.filter(Boolean):[];
+function compatBadge(app, type) {
+  const label = app.compat || ({ ipa: 'iOS 16.0+', apk: 'Android 16+', tipa: 'iOS 16.0+', deb: 'iOS 14.0+' }[type]);
+  return `<span class="compat-badge ${type}"><svg><use href="#i-phone"/></svg>${esc(label)}</span>`;
+}
+
+function featureIcon() {
+  return `<div class="dl-feature-icon"><svg><use href="#i-check"/></svg></div>`;
+}
+
+/* ========== RENDER DOWNLOAD PAGES ========== */
+function renderIPA(app) {
+  const dev = v(app, 'devName', 'Lê Bảo Trung');
+  const devTitle = v(app, 'devTitle', 'Nhà P.Triển');
+  const build = v(app, 'buildNumber', '1');
+  const reqs = app.requirements ? app.requirements.filter(Boolean) : [];
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
   const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
   const bundleId = v(app, 'bundleId', '');
-  const ipaLink = app.ipaDirectUrl || app.url;
-  let installUrl = esc(app.url);
+  const ipaLink = app.ipaDirectUrl || app.url || '';
+  let installUrl = esc(app.url || '');
   let targetAttr = 'target="_blank" rel="noopener"';
   let warningHtml = '';
   if (isIOS && isSafari && bundleId) {
@@ -588,7 +816,7 @@ function renderIPA(app){
         <div class="dl-stat"><div class="dl-stat-lbl">Phiên bản</div><div class="dl-stat-val">${esc(v(app,'version','1.0'))}</div><div class="dl-stat-sub">Bản dựng ${esc(build)}</div></div>
         <div class="dl-stat"><div class="dl-stat-lbl">Dung lượng</div><div class="dl-stat-val">${esc((v(app,'size','?'))).replace(/[^0-9.,]/g,'')||'?'}</div><div class="dl-stat-sub">${esc((v(app,'size','MB'))).replace(/[0-9.,\s]/g,'')||'MB'}</div></div>
       </div>
-      ${app.features&&app.features.length?`<div class="dl-title">${esc(v(app,'featuresTitle','Nội dung kiểm tra'))}</div><div class="dl-card">${app.features.filter(Boolean).map(f=>`<div class="dl-feature">${featureIcon()}${esc(f)}</div>`).join('')}</div>`:''}
+      ${app.features && app.features.length ? `<div class="dl-title">${esc(v(app,'featuresTitle','Nội dung kiểm tra'))}</div><div class="dl-card">${app.features.filter(Boolean).map(f=>`<div class="dl-feature">${featureIcon()}${esc(f)}</div>`).join('')}</div>` : ''}
       <div class="dl-title">${esc(v(app,'descTitle','Mô tả ứng dụng'))}</div>
       <div class="dl-card"><div class="dl-txt">${esc(v(app,'desc','Chưa có mô tả cho ứng dụng này.'))}</div></div>
       <div class="dl-title">${esc(v(app,'infoTitle','Thông tin ứng dụng'))}</div>
@@ -600,16 +828,16 @@ function renderIPA(app){
         <div class="dl-row"><span class="lbl">${esc(v(app,'compatLabel','Tương thích'))}</span><span class="val">${compatBadge(app,'ipa')}</span></div>
         ${reqs.map(r=>`<div class="dl-row"><span class="lbl">Yêu cầu</span><span class="val">${esc(r)}</span></div>`).join('')}
       </div>
-      ${app.warning?`<div class="dl-warning"><svg><use href="#i-alert"/></svg><div>${esc(app.warning)}</div></div>`:''}
+      ${app.warning ? `<div class="dl-warning"><svg><use href="#i-alert"/></svg><div>${esc(app.warning)}</div></div>` : ''}
     </div>
   </div>`;
 }
 
-function renderAPK(app){
-  const dev=v(app,'devName','Lê Bảo Trung'),
-        rating=v(app,'rating','4.8'),
-        downloads=v(app,'downloads','10N+ tải'),
-        reqs=app.requirements?app.requirements.filter(Boolean):[];
+function renderAPK(app) {
+  const dev = v(app, 'devName', 'Lê Bảo Trung');
+  const rating = v(app, 'rating', '4.8');
+  const downloads = v(app, 'downloads', '10N+ tải');
+  const reqs = app.requirements ? app.requirements.filter(Boolean) : [];
   return `<div class="dl-page gp">
     <div class="dl-nav"><button class="dl-nav-btn" id="dlBackBtn"><svg><use href="#i-arrow-left"/></svg></button><button class="dl-nav-btn" id="dlShareBtn"><svg><use href="#i-share"/></svg></button></div>
     <div class="dl-hero row">
@@ -623,10 +851,10 @@ function renderAPK(app){
           </div>
         </div>
       </div>
-      <a href="${esc(app.url)}" target="_blank" rel="noopener" class="dl-cta" style="margin-top:18px" id="dlMainBtn" data-slug="${esc(app.slug)}"><svg style="width:16px;height:16px;fill:currentColor;stroke:none"><use href="#i-download"/></svg>${esc(v(app,'ctaLabel','Cài đặt'))}</a>
+      <a href="${esc(app.url || '#')}" target="_blank" rel="noopener" class="dl-cta" style="margin-top:18px" id="dlMainBtn" data-slug="${esc(app.slug)}"><svg style="width:16px;height:16px;fill:currentColor;stroke:none"><use href="#i-download"/></svg>${esc(v(app,'ctaLabel','Cài đặt'))}</a>
     </div>
     <div class="dl-body">
-      ${app.features&&app.features.length?`<div class="dl-title">${esc(v(app,'featuresTitle','Tính năng'))}</div><div class="dl-card"><div class="dl-chips">${app.features.filter(Boolean).map(f=>`<span class="dl-chip">${esc(f)}</span>`).join('')}</div></div>`:''}
+      ${app.features && app.features.length ? `<div class="dl-title">${esc(v(app,'featuresTitle','Tính năng'))}</div><div class="dl-card"><div class="dl-chips">${app.features.filter(Boolean).map(f=>`<span class="dl-chip">${esc(f)}</span>`).join('')}</div></div>` : ''}
       <div class="dl-title">${esc(v(app,'descTitle','Giới thiệu'))}</div>
       <div class="dl-card"><div class="dl-txt">${esc(v(app,'desc','Chưa có mô tả cho ứng dụng này.'))}</div></div>
       <div class="dl-title">${esc(v(app,'infoTitle','Thông tin ứng dụng'))}</div>
@@ -642,16 +870,16 @@ function renderAPK(app){
   </div>`;
 }
 
-function renderTIPA(app){
-  const bundle=v(app,'bundleId','com.lebaotrung.'+(app.slug||'').replace(/[^a-z0-9]/g,'')),
-        reqs=app.requirements?app.requirements.filter(Boolean):[];
+function renderTIPA(app) {
+  const bundle = v(app, 'bundleId', 'com.lebaotrung.' + (app.slug || '').replace(/[^a-z0-9]/g, ''));
+  const reqs = app.requirements ? app.requirements.filter(Boolean) : [];
   return `<div class="dl-page ts">
     <div class="dl-nav"><button class="dl-nav-btn" id="dlBackBtn"><svg><use href="#i-arrow-left"/></svg></button><button class="dl-nav-btn" id="dlShareBtn"><svg><use href="#i-share"/></svg></button></div>
     <div class="dl-hero">
       <div class="dl-appicon"><div class="dl-appicon-inner">${iconHtml(app)}</div></div>
       <div class="dl-name">${esc(app.name)}</div>
       <div class="dl-sub">${esc(v(app,'storeTag','TrollStore'))} • ${esc(v(app,'version','1.0'))}</div>
-      <a href="${esc(app.url)}" target="_blank" rel="noopener" class="dl-cta" id="dlMainBtn" data-slug="${esc(app.slug)}"><svg style="width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.5"><use href="#i-download"/></svg>${esc(v(app,'ctaLabel','Cài đặt TIPA'))}</a>
+      <a href="${esc(app.url || '#')}" target="_blank" rel="noopener" class="dl-cta" id="dlMainBtn" data-slug="${esc(app.slug)}"><svg style="width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.5"><use href="#i-download"/></svg>${esc(v(app,'ctaLabel','Cài đặt TIPA'))}</a>
     </div>
     <div class="dl-body">
       <div class="dl-stats">
@@ -659,7 +887,7 @@ function renderTIPA(app){
         <div class="dl-stat"><div class="dl-stat-lbl">Dung lượng</div><div class="dl-stat-val">${esc(v(app,'size','?'))}</div></div>
         <div class="dl-stat"><div class="dl-stat-lbl">Loại</div><div class="dl-stat-val">TIPA</div></div>
       </div>
-      ${app.features&&app.features.length?`<div class="dl-title">${esc(v(app,'featuresTitle','Tính năng'))}</div><div class="dl-card">${app.features.filter(Boolean).map(f=>`<div class="dl-feature">${featureIcon()}${esc(f)}</div>`).join('')}</div>`:''}
+      ${app.features && app.features.length ? `<div class="dl-title">${esc(v(app,'featuresTitle','Tính năng'))}</div><div class="dl-card">${app.features.filter(Boolean).map(f=>`<div class="dl-feature">${featureIcon()}${esc(f)}</div>`).join('')}</div>` : ''}
       <div class="dl-title">${esc(v(app,'descTitle','Mô tả'))}</div>
       <div class="dl-card"><div class="dl-txt">${esc(v(app,'desc','Chưa có mô tả cho ứng dụng này.'))}</div></div>
       <div class="dl-title">${esc(v(app,'infoTitle','Chi tiết gói'))}</div>
@@ -676,15 +904,15 @@ function renderTIPA(app){
   </div>`;
 }
 
-function renderDEB(app){
-  const bundle=v(app,'bundleId','com.lebaotrung.'+(app.slug||'').replace(/[^a-z0-9]/g,'')),
-        arch=v(app,'architecture','arm64'),
-        archFull=v(app,'architectureFull','iphoneos-arm64'),
-        section=v(app,'section','Tweaks'),
-        maintainer=v(app,'maintainer','Lê Bảo Trung'),
-        author=v(app,'author','Lê Bảo Trung'),
-        firmware=v(app,'compat','iOS 14.0+'),
-        reqs=app.requirements?app.requirements.filter(Boolean):[];
+function renderDEB(app) {
+  const bundle = v(app, 'bundleId', 'com.lebaotrung.' + (app.slug || '').replace(/[^a-z0-9]/g, ''));
+  const arch = v(app, 'architecture', 'arm64');
+  const archFull = v(app, 'architectureFull', 'iphoneos-arm64');
+  const section = v(app, 'section', 'Tweaks');
+  const maintainer = v(app, 'maintainer', 'Lê Bảo Trung');
+  const author = v(app, 'author', 'Lê Bảo Trung');
+  const firmware = v(app, 'compat', 'iOS 14.0+');
+  const reqs = app.requirements ? app.requirements.filter(Boolean) : [];
   return `<div class="dl-page sl">
     <div class="dl-nav"><button class="dl-nav-btn" id="dlBackBtn"><svg><use href="#i-arrow-left"/></svg></button><button class="dl-nav-btn" id="dlShareBtn"><svg><use href="#i-share"/></svg></button></div>
     <div class="dl-hero row">
@@ -700,7 +928,7 @@ function renderDEB(app){
           </div>
         </div>
       </div>
-      <a href="${esc(app.url)}" target="_blank" rel="noopener" class="dl-cta" id="dlMainBtn" data-slug="${esc(app.slug)}"><svg style="width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.5"><use href="#i-download"/></svg>${esc(v(app,'ctaLabel','Tải & Cài đặt'))}</a>
+      <a href="${esc(app.url || '#')}" target="_blank" rel="noopener" class="dl-cta" id="dlMainBtn" data-slug="${esc(app.slug)}"><svg style="width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.5"><use href="#i-download"/></svg>${esc(v(app,'ctaLabel','Tải & Cài đặt'))}</a>
     </div>
     <div class="dl-body">
       <div class="dl-title">Package Info</div>
@@ -712,7 +940,7 @@ function renderDEB(app){
           <div class="dl-dcell"><div class="dl-dlbl">Firmware</div><div class="dl-dval">${compatBadge(app,'deb')}</div></div>
         </div>
       </div>
-      ${app.features&&app.features.length?`<div class="dl-title">${esc(v(app,'featuresTitle','Features'))}</div><div class="dl-card">${app.features.filter(Boolean).map(f=>`<div class="dl-feature">${featureIcon()}${esc(f)}</div>`).join('')}</div>`:''}
+      ${app.features && app.features.length ? `<div class="dl-title">${esc(v(app,'featuresTitle','Features'))}</div><div class="dl-card">${app.features.filter(Boolean).map(f=>`<div class="dl-feature">${featureIcon()}${esc(f)}</div>`).join('')}</div>` : ''}
       <div class="dl-title">${esc(v(app,'descTitle','Description'))}</div>
       <div class="dl-card"><div class="dl-txt">${esc(v(app,'desc','Chưa có mô tả cho ứng dụng này.'))}</div></div>
       <div class="dl-title">Package Details</div>
@@ -724,67 +952,113 @@ function renderDEB(app){
 <span class="k">Section:</span> <span class="s">${esc(section)}</span>
 <span class="k">Maintainer:</span> <span class="s">${esc(maintainer)}</span>
 <span class="k">Author:</span> <span class="s">${esc(author)}</span>
-${reqs.length?`<span class="k">Depends:</span> <span class="s">${reqs.map(esc).join(', ')}</span>`:''}</div>
+${reqs.length ? `<span class="k">Depends:</span> <span class="s">${reqs.map(esc).join(', ')}</span>` : ''}</div>
       </div>
       <div class="dl-warning"><svg><use href="#i-alert"/></svg><div>${esc(v(app,'warning','Yêu cầu thiết bị đã jailbreak. Cài đặt qua Sileo, Zebra hoặc Cydia. Không dành cho máy thường.'))}</div></div>
     </div>
   </div>`;
 }
 
-function renderDownloadPage(app){
-  const type=(app.type||'ipa').toLowerCase();
-  let html='';
-  if(type==='apk')html=renderAPK(app);
-  else if(type==='tipa')html=renderTIPA(app);
-  else if(type==='deb')html=renderDEB(app);
-  else html=renderIPA(app);
-  downloadPage.innerHTML=html;
-  downloadPage.querySelector('#dlBackBtn')?.addEventListener('click',e=>{e.preventDefault();navigate('/')});
-  downloadPage.querySelector('#dlShareBtn')?.addEventListener('click',()=>{if(navigator.share)navigator.share({title:app.name,url:window.location.href}).catch(()=>{});else navigator.clipboard.writeText(window.location.href).then(()=>toast('Đã copy link!'))});
+function renderDownloadPage(app) {
+  const type = (app.type || 'ipa').toLowerCase();
+  let html = '';
+  if (type === 'apk') html = renderAPK(app);
+  else if (type === 'tipa') html = renderTIPA(app);
+  else if (type === 'deb') html = renderDEB(app);
+  else html = renderIPA(app);
+  downloadPage.innerHTML = html;
 
-  // Xử lý click nút tải + tracking
-  downloadPage.querySelector('#dlMainBtn')?.addEventListener('click',e=>{
-    // Track download
-    trackDownload(app.slug);
-
-    const href=e.currentTarget.getAttribute('href')||'';
-    if(href.startsWith('itms-services://')){
-      return; // Cài trực tiếp iOS
-    }
+  downloadPage.querySelector('#dlBackBtn')?.addEventListener('click', e => {
     e.preventDefault();
-    const w=window.open(href,'_blank','noopener,noreferrer');
-    if(!w)toast('Trình duyệt đã chặn popup!');
+    navigate('/');
+  });
+
+  downloadPage.querySelector('#dlShareBtn')?.addEventListener('click', () => {
+    if (navigator.share) {
+      navigator.share({ title: app.name, url: window.location.href }).catch(() => {});
+    } else {
+      copyText(window.location.href, 'Đã copy link!');
+    }
+  });
+
+  downloadPage.querySelector('#dlMainBtn')?.addEventListener('click', e => {
+    trackDownload(app.slug);
+    const href = e.currentTarget.getAttribute('href') || '';
+    // Nếu là link cài đặt trực tiếp iOS (itms-services) thì để trình duyệt xử lý
+    if (href.startsWith('itms-services://')) {
+      return;
+    }
+    // Với link thường, mở tab mới (có thể bị chặn popup → fallback)
+    e.preventDefault();
+    const w = window.open(href, '_blank', 'noopener,noreferrer');
+    if (!w) {
+      // Fallback: điều hướng trực tiếp
+      window.location.href = href;
+    }
   });
 }
 
-function navigate(path,push=true){
-  const slug=path.replace(/^\//,'').split('/')[0];
-  const app=APPS.find(a=>a.slug===slug);
-  if(app){renderDownloadPage(app);bioCard.classList.add('hidden');downloadPage.classList.add('active');topControls.classList.add('hide');if(splash&&!splash.classList.contains('hidden'))splash.classList.add('hidden');if(push)history.pushState({slug},'','/'+slug)}
-  else{bioCard.classList.remove('hidden');downloadPage.classList.remove('active');topControls.classList.remove('hide');if(push)history.pushState({},'','/')}
-  window.scrollTo({top:0,behavior:'smooth'});
+/* ========== NAVIGATION ========== */
+function navigate(path, push = true) {
+  const slug = path.replace(/^\//, '').split('/')[0];
+  const app = APPS.find(a => a.slug === slug);
+  if (app) {
+    renderDownloadPage(app);
+    bioCard.classList.add('hidden');
+    downloadPage.classList.add('active');
+    topControls.classList.add('hide');
+    if (splashEl && !splashEl.classList.contains('hidden')) splashEl.classList.add('hidden');
+    if (push) history.pushState({ slug }, '', '/' + slug);
+  } else {
+    bioCard.classList.remove('hidden');
+    downloadPage.classList.remove('active');
+    topControls.classList.remove('hide');
+    if (push) history.pushState({}, '', '/');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-listEl.addEventListener('click',e=>{const item=e.target.closest('.app-item');if(!item)return;e.preventDefault();navigate('/'+item.dataset.slug)});
-window.addEventListener('popstate',()=>navigate(location.pathname,false));
-tabsEl.addEventListener('click',e=>{const tab=e.target.closest('.app-tab');if(!tab)return;tabsEl.querySelectorAll('.app-tab').forEach(t=>t.classList.remove('active'));tab.classList.add('active');currentFilter=tab.dataset.filter;renderApps()});
-searchEl.addEventListener('input',e=>{currentSearch=e.target.value.trim().toLowerCase();renderApps()});
+listEl.addEventListener('click', e => {
+  const item = e.target.closest('.app-item');
+  if (!item) return;
+  e.preventDefault();
+  const slug = item.dataset.slug;
+  if (slug) navigate('/' + slug);
+});
 
-function normalizeApps(data){if(!data)return[];if(Array.isArray(data))return data.filter(Boolean);return Object.keys(data).map(k=>data[k]).filter(Boolean)}
+window.addEventListener('popstate', () => navigate(location.pathname, false));
 
-appsRef.on('value',snap=>{
-  APPS=normalizeApps(snap.val());
-  console.log('Apps:',APPS.length);
+tabsEl.addEventListener('click', e => {
+  const tab = e.target.closest('.app-tab');
+  if (!tab) return;
+  tabsEl.querySelectorAll('.app-tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  currentFilter = tab.dataset.filter;
   renderApps();
-  const path=location.pathname;
-  if(path&&path!=='/'&&path!=='/index.html'){
-    const slug=path.replace(/^\//,'').split('/')[0];
-    const app=APPS.find(a=>a.slug===slug);
-    if(app){renderDownloadPage(app);bioCard.classList.add('hidden');downloadPage.classList.add('active');topControls.classList.add('hide')}
-  }
-},err=>{console.error(err);listEl.innerHTML='<div class="app-empty">Không kết nối được Firebase 😢</div>';countEl.textContent='lỗi'});
+});
 
-(function(){const path=location.pathname;if(path&&path!=='/'&&path!=='/index.html'){splash.classList.add('hidden');bioCard.classList.add('show')}})();
+searchEl.addEventListener('input', e => {
+  currentSearch = e.target.value.trim().toLowerCase();
+  renderApps();
+});
+
+/* ========== KHỞI TẠO BAN ĐẦU ========== */
+(function () {
+  const path = location.pathname;
+  if (path && path !== '/' && path !== '/index.html') {
+    splashEl.classList.add('hidden');
+    bioCard.classList.add('show');
+  }
+})();
+
+// Dọn dẹp: đảm bảo typewriter bắt đầu khi splash được click lần đầu
+window.addEventListener('load', () => {
+  // Nếu người dùng vào trang chủ, splash hiện ra, đợi click
+  // Nếu vào trang download, splash đã ẩn, không cần typewriter
+  if (location.pathname === '/' || location.pathname === '/index.html') {
+    // Giữ nguyên splash
+  }
+});
 </script>
 </body>
 </html>
